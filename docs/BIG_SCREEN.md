@@ -26,8 +26,9 @@ and stops when it goes away. SMK-37 builds are unchanged.
 About 16 times less while playing. Checked: the screen rebuilt from what the FM-1 sent matches the real screen,
 and knob changes show up in the app at once.
 
-Videos: S1VAVE on FM-1 Big Screen (https://youtu.be/Fr5obuBd8hc) and the side-by-side comparison
-(link added when it's up).
+Videos: S1VAVE on FM-1 Big Screen (https://youtu.be/o8x_vMJop6w, en español https://youtu.be/ybm3ld7YCD4) and
+the side-by-side comparison, Big Screen: 16 times less (https://youtu.be/de2LiwWndVs, en español
+https://youtu.be/kLDjJTrZ-9c).
 
 ## Build
 
