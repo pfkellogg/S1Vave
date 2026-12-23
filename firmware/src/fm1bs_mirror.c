@@ -47,6 +47,32 @@ static int fm1bs_wire_send(const uint8_t *m, unsigned n)
 #ifndef FM1BS_RECT_MS
 #define FM1BS_RECT_MS 400u   /* longest a single rectangle may hold the screen (a firmware drawing big areas at once: more) */
 #endif
+/* Skip a row piece the viewer already has: S1Vave redraws about five screens a second while it plays, but under 2% of
+ * those pixels change. Each screen row remembers 4 pieces sent (x, width, checksum); a piece with the same x and width
+ * and the same checksum is skipped; a piece sent invalidates the others it overlaps on its row, so the viewer is never
+ * left with an old picture; a full redraw (new viewer, rows dropped) forgets them all. 240 x 4 x 8 bytes = 7.5 KB. */
+#ifndef FM1BS_SKIP
+#define FM1BS_SKIP 1
+#endif
+#if FM1BS_SKIP
+#define FM1BS_SLOTS 4u
+static struct { uint8_t x, w, on, rr; uint32_t sum; } fm1bs_seen[240][FM1BS_SLOTS];
+static void fm1bs_forget(void)
+{
+    uint32_t y, i;
+    for (y = 0; y < 240u; y++)
+        for (i = 0; i < FM1BS_SLOTS; i++)
+            fm1bs_seen[y][i].on = 0;
+}
+static uint32_t fm1bs_sum(const uint16_t *p, uint32_t n)
+{
+    uint32_t h = 2166136261u, i;
+    for (i = 0; i < n; i++)
+        h = (h ^ p[i]) * 16777619u;
+    return h;
+}
+#endif
+
 static void fm1bs_lcd(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint16_t *px, uint32_t stride, uint16_t c)
 {
     uint32_t r, i, start = fm1_ms;
@@ -64,6 +90,39 @@ static void fm1bs_lcd(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint
         }
         for (i = 0; i < w; i++)
             fm1bs_row[i] = px ? (uint16_t)((px[r * stride + i] >> 8) | (px[r * stride + i] << 8)) : c;
+#if FM1BS_SKIP
+        {
+            uint32_t sum = fm1bs_sum(fm1bs_row, w), k, hit = FM1BS_SLOTS;
+            for (k = 0; k < FM1BS_SLOTS; k++)
+                if (fm1bs_seen[y + r][k].on && fm1bs_seen[y + r][k].x == x && fm1bs_seen[y + r][k].w == w)
+                    hit = k;
+            if (hit < FM1BS_SLOTS && fm1bs_seen[y + r][hit].sum == sum)
+                continue;                               /* the viewer has this piece already */
+            while (!sm_rows(fm1bs_row, x, y + r, w, 1)) {
+                sm_poll(fm1_ms, fm1bs_wire_send);
+                if (fm1_ms - t0 > 60u) {
+                    fm1bs_lost = 1;
+                    return;
+                }
+            }
+            for (k = 0; k < FM1BS_SLOTS; k++)           /* the pieces it covered (part of) are no longer what's shown */
+                if (k != hit && fm1bs_seen[y + r][k].on && fm1bs_seen[y + r][k].x < x + w && x < (uint32_t)fm1bs_seen[y + r][k].x + fm1bs_seen[y + r][k].w)
+                    fm1bs_seen[y + r][k].on = 0;
+            if (hit == FM1BS_SLOTS) {
+                for (k = 0; k < FM1BS_SLOTS && fm1bs_seen[y + r][k].on; k++)
+                    ;
+                if (k == FM1BS_SLOTS) {
+                    k = fm1bs_seen[y + r][0].rr;
+                    fm1bs_seen[y + r][0].rr = (uint8_t)((k + 1u) % FM1BS_SLOTS);
+                }
+                hit = k;
+            }
+            fm1bs_seen[y + r][hit].x = (uint8_t)x;
+            fm1bs_seen[y + r][hit].w = (uint8_t)w;
+            fm1bs_seen[y + r][hit].sum = sum;
+            fm1bs_seen[y + r][hit].on = 1;
+        }
+#else
         while (!sm_rows(fm1bs_row, x, y + r, w, 1)) {   /* full: send some, briefly; else the whole screen later */
             sm_poll(fm1_ms, fm1bs_wire_send);
             if (fm1_ms - t0 > 60u) {
@@ -71,6 +130,7 @@ static void fm1bs_lcd(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint
                 return;
             }
         }
+#endif
     }
 }
 
@@ -102,6 +162,9 @@ static void fm1bs_service(void)
     if (sm_take_full_request() || (fm1bs_lost && sm_on() && fm1_ms - fm1bs_full_at >= 500u)) {
         fm1bs_lost = 0;
         fm1bs_full_at = fm1_ms;
+#if FM1BS_SKIP
+        fm1bs_forget();                          /* (the whole screen goes out again) */
+#endif
         fm1bs_redraw();
     }
 }
