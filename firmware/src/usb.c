@@ -718,8 +718,8 @@ static void sysex_byte(uint8_t b)
         if (ok)
             usb.uboot_req = 1;
 #if FM1_BIG_SCREEN
-        else if (usb.sx_len >= 6u && usb.sx_len <= 8u && usb.sysex[1] == 0x7D && usb.sysex[2] == 'F' && usb.sysex[3] == 'S')
-            fm1bs_sysex(usb.sysex, usb.sx_len);   /* FM-1 Big Screen hello, Big Knobs */
+        else if (usb.sx_len >= 6u && usb.sx_len <= 8u && usb.sysex[1] == 0x7D && (usb.sysex[2] == 'F' || usb.sysex[2] == 'B') && usb.sysex[3] == 'S')
+            fm1bs_sysex(usb.sysex, usb.sx_len);   /* FM-1 Big Screen hello (version 1 'F', version 2 'B'), Big Knobs */
 #endif
 #if FELUCCA_OTA
         else if (usb.sx_len == 6u && usb.sysex[1] == 0x22 && usb.sysex[2] == 0x24 && usb.sysex[3] == 0x35 &&

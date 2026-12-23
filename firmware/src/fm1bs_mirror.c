@@ -80,6 +80,8 @@ static void fm1bs_lcd(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint
 
 int fm1bs_sysex(const uint8_t *m, unsigned n)
 {
+    if (m[2] == 'B' && n > 4u && m[4] == 0u)
+        return sm_sysex(m, n);                   /* a version 2 hello (konsumer's bigscreen.h): the screen as v2 RECTs */
     if (fm1bs_panel_sysex(m, n))
         return 1;
     return sm_sysex(m, n);
